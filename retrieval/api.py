@@ -8,6 +8,8 @@ from uuid import UUID
 
 import jwt
 import psycopg
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -28,7 +30,9 @@ MAX_BYTES = 131072
 async def lifespan(app):
     logging.getLogger("psycopg.pool").setLevel(logging.CRITICAL)
     state = app.state
-    state.key = Path(os.environ["VERIFY_KEY_FILE"]).read_bytes()
+    state.key = load_pem_public_key(Path(os.environ["VERIFY_KEY_FILE"]).read_bytes())
+    if not isinstance(state.key, RSAPublicKey) or state.key.key_size < 2048:
+        raise RuntimeError("Expected an RSA verification key of at least 2048 bits")
     state.issuer = os.environ["JWT_ISSUER"]
     state.audience = os.environ["JWT_AUDIENCE"]
     dsn = Path(os.environ["DATABASE_DSN_FILE"]).read_text().strip()

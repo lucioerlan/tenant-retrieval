@@ -9,7 +9,7 @@ Build the image from this repository. Lock the dependency resolution in your bui
 | Secret | Keys | Purpose |
 | --- | --- | --- |
 | Runtime connection | `database.dsn`, optionally `ca.crt` | PostgreSQL URI using `sslmode=verify-full` and `sslrootcert=/keys/db/ca.crt` |
-| Issuer verification | `public.pem` | RSA public key only |
+| Issuer verification | `public.pem` | PEM-encoded RSA public key of at least 2048 bits. The process validates it at startup. |
 
 Use your issuer's real signing policy. The demonstration signer is exclusively for isolated tests. The process reads keys at startup. Change `configRevision` on rotation. For zero-downtime rotation across different signing keys, introduce a multi-key verifier first. Otherwise drain requests and switch issuers and verification keys during a maintenance window.
 

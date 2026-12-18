@@ -19,15 +19,23 @@ def call(token, method, route, data=None):
 
 body = {"expected_revision": 0, "text": "Orchard dispatch on Thursdays. Contact demo@example.org"}
 question = {"query": "Orchard dispatch"}
+created = call(a, "PUT", path, body)
+if created["revision"] != 1:
+    raise RuntimeError("Expected initial revision 1")
 try:
-    assert call(a, "PUT", path, body)["revision"] == 1
-    assert call(a, "PUT", path, body)["revision"] == 1
+    if call(a, "PUT", path, body)["revision"] != 1:
+        raise RuntimeError("A retry created a second revision")
     hit = call(a, "POST", "/v1/search", question)["sources"][0]
-    assert hit["document"] == path.split("/")[-1]
-    assert "Thursdays" in hit["text"] and "demo@" not in hit["text"]
-    assert call(b, "POST", "/v1/search", question)["state"] == "abstain"
+    if hit["document"] != path.split("/")[-1] or hit["revision"] != 1:
+        raise RuntimeError("Unexpected citation")
+    if "Thursdays" not in hit["text"] or "demo@" in hit["text"]:
+        raise RuntimeError("Unexpected passage after minimization")
+    if call(b, "POST", "/v1/search", question)["state"] != "abstain":
+        raise RuntimeError("Expected abstention for tenant B")
     print("Revision 1 cited in A and absent in B")
 finally:
     result = call(a, "DELETE", path + "?expected_revision=1")
-    assert result["revision"] == 2
-assert call(a, "POST", "/v1/search", question)["state"] == "abstain"
+    if result["revision"] != 2:
+        raise RuntimeError("Expected tombstone revision 2")
+if call(a, "POST", "/v1/search", question)["state"] != "abstain":
+    raise RuntimeError("Expected abstention after deleting the document")
