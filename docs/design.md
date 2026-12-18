@@ -26,3 +26,9 @@ Deletion replaces the digest with NULL, increments the revision and removes the 
 Repeated terms and nearby spellings affect the projection. Hash collisions, punctuation and unseen synonyms can degrade results. A candidate seen in both branches receives more weight. The rank score has no probabilistic interpretation. Passage spans can overlap, so several results may cite one document. Consumers should treat text as untrusted evidence, keep it separate from instructions and preserve the citation coordinates through generation.
 
 Exact cosine search scans tenant passages. This preserves deterministic recall under tenant filters at the cost of linear work. Before replacing it, measure latency, empty-result rates and recall at k against a held-out corpus, stratified by collection size. Changing the projection requires a new feature version and reindex. A safe migration builds a parallel index, mirrors writes and tombstones, compares rankings and switches reads after parity checks.
+
+## Rechecking evidence at delivery
+
+Save coordinates alongside the tenant and draft. The [resolver](../retrieval/citations.py) binds the request to the reader, expands the triples with ordinality, and joins both composite primary keys in a single statement. Every matching triple has one live revision and one passage. Counting the matches detects any gap without returning the valid subset. Reading an old revision, an absent ID or an invalid position produces the same response.
+
+The lookup deliberately omits ranking and accepts no source text. Document UUIDs can overlap across tenants, so a coordinate alone cannot identify a draft's owner. Check draft ownership in the calling service and partition caches by tenant. The gate checks freshness of cited text. It cannot establish that the draft actually follows from the cited passages.
