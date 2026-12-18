@@ -32,6 +32,10 @@ try:
         raise RuntimeError("Unexpected passage after minimization")
     if call(b, "POST", "/v1/search", question)["state"] != "abstain":
         raise RuntimeError("Expected abstention for tenant B")
+    saved = {"citations": [{key: hit[key] for key in ("document", "revision", "passage")}]}
+    resolved = call(a, "POST", "/v1/citations/resolve", saved)
+    if resolved["state"] != "ready" or resolved["sources"][0]["text"] != hit["text"]:
+        raise RuntimeError("Could not resolve fresh evidence")
     print("Revision 1 cited in A and absent in B")
 finally:
     result = call(a, "DELETE", path + "?expected_revision=1")
@@ -39,3 +43,5 @@ finally:
         raise RuntimeError("Expected tombstone revision 2")
 if call(a, "POST", "/v1/search", question)["state"] != "abstain":
     raise RuntimeError("Expected abstention after deleting the document")
+if call(a, "POST", "/v1/citations/resolve", saved) != {"state": "stale", "sources": []}:
+    raise RuntimeError("Saved citation survived deletion")

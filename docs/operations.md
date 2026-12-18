@@ -44,3 +44,9 @@ histogram_quantile(0.95, sum by (le) (
 | Unexpected cross-tenant result | Remove the affected deployment from traffic | Preserve request metadata, revoke the runtime login, validate role and row policies, reproduce with synthetic data before restoring service |
 
 Rollback an application release with Helm only while its schema and projection format remain compatible. Restore backups into an isolated environment. Replay deletions from the upstream source of truth and verify tenant isolation before cutover. The chart performs neither database migration nor automatic destructive rollback.
+
+## Citation resolution
+
+Deploy the API before enabling the final lookup in consumers. No schema or permission change is required. A 404 from an older pod during rollout is a failed check. Retry on a compatible pod before releasing a draft.
+
+Use `retrieval_resolutions_total{outcome="stale"}` to correlate stale drafts with queue age, bulk reindexing and erasure activity. A rise can reflect normal publication churn. Investigate producer retries before increasing any freshness budget. Bound regeneration retries to prevent a hot document from saturating the queue. Keep saved text out of logs and never fall back to a cached passage after a stale result or failed lookup.

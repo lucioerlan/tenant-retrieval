@@ -19,6 +19,23 @@ flowchart LR
   P[Prometheus] -->|Port 9090| API
 ```
 
+## Can we still show the answer?
+
+At 09:00 an application saves two sources for a draft. At 09:02 an editor corrects the dispatch day in one document. At 09:05 a queue delivers the draft. Before displaying it, send the saved coordinates to `POST /v1/citations/resolve` with the same tenant identity.
+
+```json
+{
+  "citations": [
+    {"document":"9c225509-f5d8-4656-95a3-360c09cea505","revision":4,"passage":1},
+    {"document":"fc15b335-6b21-4cc5-b71e-0bfca8fe0643","revision":2,"passage":0}
+  ]
+}
+```
+
+If one reference has changed, the API returns `{"state":"stale","sources":[]}`. Discard the draft and search again. A `ready` response includes every passage in input order, with text read from storage. The check covers the instant of the lookup. It cannot protect an answer cached after that check.
+
+[Resolution contract](docs/specs/citation-resolution.md) · [Snapshot lookup](retrieval/citations.py)
+
 ## Rehearse a stale retry
 
 Use a fresh PostgreSQL 16+ database with pgvector available. The [migration](migrations/001_initial.sql) creates a cluster role and changes the public schema grants. Use a dedicated development cluster. Supply two connection strings via your secret manager. The owner needs permission to install the extension and create roles. Provision a separate unprivileged login named `evidence_app` before granting it membership.
@@ -56,6 +73,7 @@ unset TOKEN_A TOKEN_B
 | Search as the other tenant | Abstention |
 | Delete with expected revision 1 | Revision 2 records a tombstone |
 | Search again after commit | Abstention |
+| Resolve the earlier citation | Stale with no evidence |
 
 ## HTTP contract
 
@@ -65,6 +83,7 @@ All document IDs are UUIDs. The API derives the collection from the signed ident
 | --- | --- | --- |
 | `PUT /v1/documents/{id}` | `evidence:write` | `{"expected_revision":0,"text":"Orchard dispatch on Thursdays."}` |
 | `POST /v1/search` | `evidence:read` | `{"query":"Orchard dispatch","k":3}` |
+| `POST /v1/citations/resolve` | `evidence:read` | One to eight distinct citation coordinates |
 | `DELETE /v1/documents/{id}?expected_revision=1` | `evidence:delete` | Empty body |
 
 A search returns `state` and `sources`. Each source carries a document ID, revision, zero-based passage, minimized text and rank score. A conflicting revision returns 409. Invalid input returns 422. A storage timeout or saturated pool returns 503. Clients must retain the last acknowledged revision. A lost write response can be retried with the original payload.

@@ -18,10 +18,12 @@ from prometheus_client import Counter, Histogram, start_http_server
 from psycopg_pool import ConnectionPool, PoolTimeout, TooManyRequests
 from pydantic import BaseModel, ConfigDict, Field
 
+from .citations import ResolutionRequest, resolve
 from .store import Conflict, EmptyInput, replace, retrieve
 
 LATENCY = Histogram("retrieval_duration_seconds", "API time", ["route", "status"])
 HITS = Counter("retrieval_queries_total", "Completed queries", ["outcome"])
+RESOLUTIONS = Counter("retrieval_resolutions_total", "Saved citation checks", ["outcome"])
 AUTH = HTTPBearer(auto_error=False)
 MAX_BYTES = 131072
 
@@ -175,4 +177,11 @@ def erase(document: UUID, expected_revision: Annotated[int, Query(ge=1, lt=2**63
 def search(payload: Search, tenant: Reader):
     result = retrieve(app.state.pool, tenant, payload.query, payload.k)
     HITS.labels(result["state"]).inc()
+    return result
+
+
+@app.post("/v1/citations/resolve")
+def resolve_citations(payload: ResolutionRequest, tenant: Reader):
+    result = resolve(app.state.pool, tenant, payload)
+    RESOLUTIONS.labels(result["state"]).inc()
     return result
