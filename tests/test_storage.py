@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from psycopg_pool import ConnectionPool
 
+from retrieval.citations import ResolutionRequest, resolve
 from retrieval.store import Conflict, replace, retrieve, scoped
 
 
@@ -44,3 +45,25 @@ class Storage(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertCountEqual(pool.map(write, ["first change", "second change"]),
                                   [2, "conflict"])
+
+    def test_saved_citations_follow_tenant_and_revision(self):
+        other = uuid4()
+        for tenant, body in [(self.a, "Orchard dispatch"), (self.b, "Marble shipments")]:
+            replace(self.pool, tenant, self.doc, 0, body)
+        replace(self.pool, self.a, other, 0, "Warehouse close")
+        refs = [dict(document=str(doc), revision=1, passage=0) for doc in (other, self.doc)]
+        request = ResolutionRequest(citations=refs)
+        stale = {"state": "stale", "sources": []}
+        self.assertEqual(resolve(self.pool, self.b, request), stale)
+        own = ResolutionRequest(citations=refs[1:])
+        self.assertEqual(resolve(self.pool, self.b, own)["sources"][0]["text"], "Marble shipments")
+        self.assertEqual([s["text"] for s in resolve(self.pool, self.a, request)["sources"]],
+                         ["Warehouse close", "Orchard dispatch"])
+        absent = ResolutionRequest(citations=[dict(refs[0], passage=12)])
+        self.assertEqual(resolve(self.pool, self.a, absent), stale)
+        replace(self.pool, self.a, self.doc, 1, "Reassigned dispatch")
+        self.assertEqual(resolve(self.pool, self.a, request), stale)
+        replace(self.pool, self.a, self.doc, 2, None)
+        self.assertEqual(resolve(self.pool, self.a, request), stale)
+        replace(self.pool, self.a, self.doc, 3, "Orchard dispatch")
+        self.assertEqual(resolve(self.pool, self.a, request), stale)
