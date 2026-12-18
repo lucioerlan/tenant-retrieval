@@ -1,0 +1,104 @@
+{{- $name := printf "%s-search" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  selector:
+    matchLabels: {app: {{ $name }}}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+      annotations:
+        retrieval/config-revision: {{ .Values.configRevision | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: {{ $name }}}
+      containers:
+        - name: api
+          image: {{ required "set image to a published image" .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          env:
+            - {name: JWT_ISSUER, value: {{ required "issuer is required" .Values.issuer | quote }}}
+            - {name: JWT_AUDIENCE, value: {{ .Values.audience | quote }}}
+            - {name: VERIFY_KEY_FILE, value: /keys/issuer/public.pem}
+            - {name: DATABASE_DSN_FILE, value: /keys/db/database.dsn}
+          volumeMounts:
+            - {name: database, mountPath: /keys/db, readOnly: true}
+            - {name: public-key, mountPath: /keys/issuer, readOnly: true}
+      volumes:
+        - name: database
+          secret:
+            secretName: {{ required "databaseSecret is required" .Values.databaseSecret | quote }}
+            defaultMode: 0440
+        - name: public-key
+          secret:
+            secretName: {{ required "verificationSecret is required" .Values.verificationSecret | quote }}
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {app: {{ $name }}}
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: metrics, port: 9090, targetPort: metrics}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: 2
+  maxReplicas: 8
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 300}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

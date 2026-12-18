@@ -1,0 +1,5 @@
+*
+!requirements.txt
+!retrieval/
+!retrieval/*.py
+!retrieval/search.sql

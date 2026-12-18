@@ -1,0 +1,13 @@
+image: ""
+databaseSecret: ""
+verificationSecret: ""
+issuer: ""
+audience: tenant-retrieval
+gatewayNamespace: ingress
+metricsNamespace: monitoring
+postgresNamespace: data
+postgresLabel: postgres
+configRevision: "1"
+resources:
+  requests: {cpu: 250m, memory: 192Mi}
+  limits: {cpu: "1", memory: 512Mi}

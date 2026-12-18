@@ -1,0 +1,6 @@
+apiVersion: v2
+name: tenant-retrieval
+description: Hybrid passage retrieval for isolated tenant collections
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

@@ -1,0 +1,21 @@
+groups:
+  - name: tenant-retrieval
+    rules:
+      - alert: RetrievalUnavailable
+        expr: |
+          sum(rate(retrieval_duration_seconds_count{route="/v1/search",status=~"5.."}[5m]))
+            / sum(rate(retrieval_duration_seconds_count{route="/v1/search"}[5m])) > 0.02
+          and sum(increase(retrieval_duration_seconds_count{route="/v1/search"}[5m])) > 100
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: Search is returning sustained server errors
+      - alert: RetrievalAbstentionShift
+        expr: |
+          sum(rate(retrieval_queries_total{outcome="abstain"}[15m]))
+            / sum(rate(retrieval_queries_total[15m])) > 0.7
+          and sum(increase(retrieval_queries_total[15m])) > 100
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: Review ingestion and query distribution before changing evidence thresholds

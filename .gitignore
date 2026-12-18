@@ -1,0 +1,9 @@
+.venv/
+.env*
+*.pem
+*.key
+*.crt
+*.dsn
+__pycache__/
+.pytest_cache/
+.local/
